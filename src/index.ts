@@ -7,6 +7,8 @@ import { login, loginSchema, checkLoginStatus, checkLoginStatusSchema } from './
 import { listCourses, listCoursesSchema, selectCourse, selectCourseSchema, listTracks, listTracksSchema, selectTrack, selectTrackSchema, listPastClasses, listPastClassesSchema, viewClassDetails, viewClassDetailsSchema } from './tools/navigation.js';
 import { extractTranscript, extractTranscriptSchema, extractResources, extractResourcesSchema, downloadResource, downloadResourceSchema, saveTranscript, saveTranscriptSchema } from './tools/extraction.js';
 import { scrapeAllPastClasses, scrapeAllPastClassesSchema } from './tools/bulk.js';
+import { discoverSelectors, discoverSelectorsSchema, applySelectors, applySelectorsSchema, getSelectors, getSelectorsSchema } from './tools/config.js';
+import { loadSelectorOverrides } from './helpers/selectors.js';
 
 const server = new McpServer({
   name: 'upgrad-lxp',
@@ -67,9 +69,19 @@ server.tool('click', 'Click an element on the page', clickSchema.shape, click);
 
 server.tool('scrape_all_past_classes', 'Bulk scrape all past classes in the current track — extracts transcripts and resources', scrapeAllPastClassesSchema.shape, scrapeAllPastClasses);
 
+// --- Config ---
+
+server.tool('discover_selectors', 'Inspect the current page DOM to auto-detect CSS selectors for UpGrad LXP elements. Run this on each key page (login, dashboard, course, track, class_list, class_detail) to map the real selectors, then apply them with apply_selectors.', discoverSelectorsSchema.shape, discoverSelectors);
+
+server.tool('apply_selectors', 'Save discovered selector overrides to disk. These override the default guesses and persist across server restarts.', applySelectorsSchema.shape, applySelectors);
+
+server.tool('get_selectors', 'View the currently active selectors (defaults merged with any overrides)', getSelectorsSchema.shape, getSelectors);
+
 // --- Start ---
 
 async function main() {
+  // Load any previously saved selector overrides before accepting connections
+  await loadSelectorOverrides();
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error('UpGrad LXP MCP server running on stdio');

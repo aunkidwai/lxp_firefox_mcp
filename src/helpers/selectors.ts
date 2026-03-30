@@ -1,8 +1,13 @@
+import { promises as fs } from 'fs';
+import path from 'path';
+
+const OVERRIDES_PATH = path.join(process.cwd(), 'selector-overrides.json');
+
 /**
- * Centralized CSS/XPath selectors for UpGrad LXP.
- * These are educated guesses — update with real selectors after inspecting the live site.
+ * Default CSS/XPath selectors for UpGrad LXP.
+ * These are educated guesses — use discover_selectors to auto-detect real ones.
  */
-export const SELECTORS = {
+export const DEFAULT_SELECTORS = {
   // Login page
   LOGIN_EMAIL: 'input[type="email"], input[name="email"], #email',
   LOGIN_PASSWORD: 'input[type="password"], input[name="password"], #password',
@@ -49,3 +54,68 @@ export const SELECTORS = {
   BACK_BUTTON: 'button:has-text("Back"), a:has-text("Back"), .back-btn, [aria-label="Back"]',
   BREADCRUMB: '.breadcrumb, nav[aria-label="breadcrumb"]',
 } as const;
+
+export type SelectorKey = keyof typeof DEFAULT_SELECTORS;
+
+/** In-memory cache of overrides, loaded once on first access. */
+let overridesCache: Record<string, string> | null = null;
+
+/**
+ * Load selector overrides from the JSON config file.
+ */
+export async function loadSelectorOverrides(): Promise<Record<string, string>> {
+  if (overridesCache !== null) return overridesCache;
+  try {
+    const data = await fs.readFile(OVERRIDES_PATH, 'utf-8');
+    overridesCache = JSON.parse(data);
+    return overridesCache!;
+  } catch {
+    overridesCache = {};
+    return overridesCache;
+  }
+}
+
+/**
+ * Save selector overrides to disk and update the in-memory cache.
+ */
+export async function saveSelectorOverrides(overrides: Record<string, string>): Promise<void> {
+  overridesCache = overrides;
+  await fs.writeFile(OVERRIDES_PATH, JSON.stringify(overrides, null, 2));
+}
+
+/**
+ * Get the active selectors (defaults merged with any overrides).
+ * Call this after awaiting loadSelectorOverrides() at least once.
+ */
+export function getActiveSelectors(): Record<string, string> {
+  const base: Record<string, string> = { ...DEFAULT_SELECTORS };
+  if (overridesCache) {
+    for (const [key, value] of Object.entries(overridesCache)) {
+      base[key] = value;
+    }
+  }
+  return base;
+}
+
+/**
+ * Get a single selector value, with override taking priority over default.
+ */
+export function sel(key: SelectorKey): string {
+  if (overridesCache && key in overridesCache) {
+    return overridesCache[key]!;
+  }
+  return DEFAULT_SELECTORS[key];
+}
+
+// Keep backward compatibility: SELECTORS is a proxy that reads through sel()
+export const SELECTORS: Record<SelectorKey, string> = new Proxy(
+  {} as Record<SelectorKey, string>,
+  {
+    get(_target, prop: string) {
+      if (prop in DEFAULT_SELECTORS) {
+        return sel(prop as SelectorKey);
+      }
+      return undefined;
+    },
+  }
+);

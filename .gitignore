@@ -2,5 +2,6 @@ node_modules/
 dist/
 output/
 auth-state.json
+selector-overrides.json
 .env
 *.png
